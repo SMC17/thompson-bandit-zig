@@ -13,6 +13,9 @@ zig build test --summary all
 zig build -Doptimize=ReleaseSafe
 ./zig-out/bin/bandit-task 42 0.2 > allocation.json
 python3 tools/check_allocation.py
+
+# Same allocator on your own outcomes: seed, floor, then success/failure pairs per arm
+./zig-out/bin/bandit-alloc 17 0.1 3 40 9 60 1 25 0 0
 ```
 
 The original synthetic fixture has three success/failure pairs: (8,2), (1,9)

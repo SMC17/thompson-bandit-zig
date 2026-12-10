@@ -29,4 +29,18 @@ pub fn build(b: *std.Build) void {
     const run_task = b.addRunArtifact(task);
     if (b.args) |args| run_task.addArgs(args);
     b.step("task", "Emit a seeded synthetic allocation and posterior record").dependOn(&run_task.step);
+
+    const alloc = b.addExecutable(.{
+        .name = "bandit-alloc",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/alloc_counts.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
+    });
+    alloc.root_module.addImport("thompson_bandit", mod);
+    b.installArtifact(alloc);
+    const run_alloc = b.addRunArtifact(alloc);
+    if (b.args) |args| run_alloc.addArgs(args);
+    b.step("alloc", "Allocate capacity shares over caller-supplied success/failure counts").dependOn(&run_alloc.step);
 }

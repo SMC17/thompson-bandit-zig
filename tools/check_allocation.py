@@ -71,7 +71,39 @@ def main():
     for case in invalid:
         result = subprocess.run([str(binary), *case], capture_output=True, timeout=15)
         assert result.returncode != 0 and not result.stdout, case
-    print(f"ALLOCATION_TASK_OK cases={tested} refusals={len(invalid)} posterior=exact floor=bisection repeat=identical distribution=bounded-sanity")
+    alloc_bin = binary.parent / "bandit-alloc"
+    alloc_cases = 0
+    if alloc_bin.exists():
+        # Same allocator on caller counts: the fixture must reproduce bandit-task byte-for-byte shares,
+        # and arbitrary counts must satisfy the same exact-posterior and bisection checks.
+        import random
+        for seed in [0, 7, 42]:
+            for floor in [0.0, 0.2]:
+                task = json.loads(subprocess.run([str(binary), str(seed), repr(floor)], capture_output=True, check=True, timeout=15).stdout)
+                mine = json.loads(subprocess.run([str(alloc_bin), str(seed), repr(floor), "8", "2", "1", "9", "0", "0"],
+                                                 capture_output=True, check=True, timeout=15).stdout)
+                assert mine["shares"] == task["shares"] and mine["alpha"] == task["alpha"], (seed, floor)
+                alloc_cases += 1
+        rng = random.Random(2026)
+        for _ in range(20):
+            n = rng.randint(1, 8)
+            counts = [[rng.randint(0, 200), rng.randint(0, 200)] for _ in range(n)]
+            floor = rng.choice([0.0, 0.05, 1 / (2 * n)])
+            seed = rng.randint(0, 10**6)
+            cmd = [str(alloc_bin), str(seed), repr(floor), *[str(x) for c in counts for x in c]]
+            out = subprocess.run(cmd, capture_output=True, check=True, timeout=15).stdout
+            assert out == subprocess.run(cmd, capture_output=True, check=True, timeout=15).stdout
+            r = json.loads(out)
+            for i, (s, f) in enumerate(counts):
+                assert (r["alpha"][i], r["beta"][i]) == (s + 1, f + 1)
+                assert abs(r["posterior_means"][i] - float(Fraction(s + 1, s + f + 2))) < 1e-12
+            assert abs(sum(r["shares"]) - 1) < 1e-12 and min(r["shares"]) >= floor - 1e-12
+            alloc_cases += 1
+        for case in [["42", "0.2"], ["42", "0.2", "1"], ["42", "0.2", "1", "x"], ["42", "0.9", "1", "1", "1", "1"]]:
+            result = subprocess.run([str(alloc_bin), *case], capture_output=True, timeout=15)
+            assert result.returncode != 0 and not result.stdout, case
+            alloc_cases += 1
+    print(f"ALLOCATION_TASK_OK alloc_cases={alloc_cases} cases={tested} refusals={len(invalid)} posterior=exact floor=bisection repeat=identical distribution=bounded-sanity")
 
 
 if __name__ == "__main__":
