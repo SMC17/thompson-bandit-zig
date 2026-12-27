@@ -232,3 +232,36 @@ test "samplers compose with seeded Pcg64 for reproducible streams" {
     try testing.expectEqual(exponential(&a, 1.0), exponential(&b, 1.0));
     try testing.expectEqual(poisson(&a, 3.0), poisson(&b, 3.0));
 }
+
+/// Scripted generator for the duck-typed `rng: anytype` parameters: cycles through the listed values
+/// in order, starting again at the first after the last, and counts calls. Lets a check state exactly
+/// how many draws a function is allowed to take.
+const Scripted = struct {
+    vals: []const f64,
+    idx: usize = 0,
+    draws: usize = 0,
+
+    fn nextF64(self: *Scripted) f64 {
+        const v = self.vals[self.idx % self.vals.len];
+        self.idx += 1;
+        self.draws += 1;
+        return v;
+    }
+};
+
+// At n_samples == 2 the documented contract requires a computed stderr. Scripted draws make the
+// arithmetic exact: y = 0.0625 and 0.5625, so estimate = 0.3125 and stderr = 0.25.
+test "integrateMC reports stderr at the two-sample minimum" {
+    var rng = Scripted{ .vals = &[_]f64{ 0.25, 0.75 } };
+    const r = integrateMC(&rng, 0.0, 1.0, 2, parabola);
+    try testing.expectEqual(@as(f64, 0.3125), r.estimate);
+    try testing.expectEqual(@as(f64, 0.25), r.stderr);
+}
+
+// A negative Gaussian draw must clamp to 0 and never reach @intFromFloat into a u64. u = -1e-6,
+// v = 0 makes the draw strongly negative and takes exactly two values from the generator.
+test "poisson Gaussian branch clamps a negative draw without panicking" {
+    var rng = Scripted{ .vals = &[_]f64{ 0.4999995, 0.5 } };
+    try testing.expectEqual(@as(u64, 0), poisson(&rng, 31.0));
+    try testing.expectEqual(@as(usize, 2), rng.draws);
+}

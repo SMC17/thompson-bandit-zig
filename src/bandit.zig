@@ -398,3 +398,25 @@ test "allocation rechecks a publicly mutated floor" {
     var rng = rngFromSeed(7);
     try testing.expectError(error.InvalidFloor, alloc.allocate(&rng));
 }
+
+// A share landing exactly on the floor keeps its value and the total stays 1. This is a regression
+// guard: `< floor` and `<= floor` agree on these cases, so it does not tell them apart.
+test "shares landing exactly on the floor are preserved" {
+    var quarter = [_]f64{ 0.25, 0.75 };
+    applyFloor(&quarter, 0.25);
+    try testing.expectEqual(@as(f64, 0.25), quarter[0]);
+    try testing.expectEqual(@as(f64, 0.75), quarter[1]);
+
+    var halves = [_]f64{ 0.5, 0.5 };
+    applyFloor(&halves, 0.5);
+    for (halves) |s| try testing.expectEqual(@as(f64, 0.5), s);
+
+    var four = [_]f64{ 0.25, 0.25, 0.25, 0.25 };
+    applyFloor(&four, 0.25);
+    var total: f64 = 0;
+    for (four) |s| {
+        try testing.expectEqual(@as(f64, 0.25), s);
+        total += s;
+    }
+    try testing.expectEqual(@as(f64, 1.0), total);
+}
